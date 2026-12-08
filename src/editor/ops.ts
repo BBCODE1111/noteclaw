@@ -62,8 +62,19 @@ export function clampCursor(score: Score, c: Cursor): Cursor {
 /** Ticks used by voice 1 of a bar versus what the time signature allows (960 ticks = quarter note). */
 export function barFill(score: Score, track: number, bar: number): { used: number; total: number } {
   const beats = score.tracks[track].staves[0].bars[bar].voices[0].beats;
-  const used = beats.reduce((sum, b) => sum + (b.isEmpty ? 0 : b.playbackDuration), 0);
-  return { used, total: score.masterBars[bar].calculateDuration(false) };
+  // Summed exactly and rounded once: alphaTab rounds each tuplet note to whole ticks, so 34 notes of a
+  // 34:32 tuplet would otherwise add up to a bar that looks a little short.
+  const used = Math.round(beats.reduce((sum, b) => sum + (b.isEmpty ? 0 : exactTicks(b)), 0));
+  const mb = score.masterBars[bar], total = mb.calculateDuration(false);
+  // A pickup (anacrusis) bar is meant to be shorter than the time signature.
+  return { used, total: mb.isAnacrusis && used > 0 && used <= total ? used : total };
+}
+function exactTicks(b: Beat): number {
+  if (b.graceType !== alphaTab.model.GraceType.None) return b.playbackDuration;
+  let t = b.duration > 0 ? 3840 / b.duration : 3840 * -b.duration;
+  t *= 2 - 1 / 2 ** b.dots;
+  if (b.hasTuplet) t = (t * b.tupletDenominator) / b.tupletNumerator;
+  return t;
 }
 export function badBars(score: Score, track: number): number[] {
   const out: number[] = [];
