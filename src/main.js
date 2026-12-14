@@ -258,10 +258,34 @@ initLive({
 // MIDI keyboard / guitar: same hand-off as a recording (the score replaces the current one).
 const midiInput = initMidiInput({ $, toast: showToast, setStatus, hasScore: () => !!api.score,
   onTex: (tex, notes, note) => { $('alphaTexInput').value = tex; fileName = 'MIDI.gp'; currentTrack = 0; editor.cursor.track = 0; api.tex(tex); setView('score'); showToast(`已產生 ${notes.length} 個音符的譜。${note}`); } });
-// Narrow windows: the side panel (song, key, tracks, tuning, export) opens as a drawer.
-$('panelBtn').onclick = () => { document.body.classList.toggle('panel-open'); $('panelBtn').classList.toggle('on', document.body.classList.contains('panel-open')); };
+// The info panel (song, key, tracks, tuning, export) and the editing toolbar can be put away and called back.
+// Wide windows: the info panel is a column that collapses. Narrow windows: it opens as a drawer over the score.
+// The choice is remembered separately for phone-sized and larger screens; phones start with both put away.
+const narrowScreen = matchMedia('(max-width: 900px)'), phoneScreen = matchMedia('(max-width: 480px)');
+const prefKey = what => `noteclaw.${what}.${phoneScreen.matches ? 'phone' : 'wide'}`;
+const readPref = (what, fallback) => { try { const v = localStorage.getItem(prefKey(what)); return v === null ? fallback : v === '1'; } catch { return fallback; } };
+const savePref = (what, on) => { try { localStorage.setItem(prefKey(what), on ? '1' : '0'); } catch {} };
+const relayout = () => requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+function showDock(on, remember = false) {
+  document.body.classList.toggle('dock-hidden', !on); $('dockBtn').classList.toggle('on', on);
+  if (remember) savePref('dock', on);
+  relayout();
+}
+function showInfo(on, remember = false) {
+  if (narrowScreen.matches) { document.body.classList.toggle('panel-open', on); $('panelBtn').classList.toggle('on', on); return; }
+  document.body.classList.remove('panel-open');
+  document.body.classList.toggle('inspector-hidden', !on); $('panelBtn').classList.toggle('on', on);
+  if (remember) savePref('info', on);
+  relayout();
+}
+const infoShown = () => narrowScreen.matches ? document.body.classList.contains('panel-open') : !document.body.classList.contains('inspector-hidden');
+const applyLayoutPrefs = () => { showDock(readPref('dock', !phoneScreen.matches)); showInfo(!narrowScreen.matches && readPref('info', true)); };
+applyLayoutPrefs();
+narrowScreen.addEventListener('change', applyLayoutPrefs); phoneScreen.addEventListener('change', applyLayoutPrefs);
+$('dockBtn').onclick = () => showDock(document.body.classList.contains('dock-hidden'), true);
+$('panelBtn').onclick = () => showInfo(!infoShown(), true);
 document.addEventListener('pointerdown', e => {
-  if (document.body.classList.contains('panel-open') && !e.target.closest('.inspector, #panelBtn')) { document.body.classList.remove('panel-open'); $('panelBtn').classList.remove('on'); }
+  if (document.body.classList.contains('panel-open') && !e.target.closest('.inspector, #panelBtn')) showInfo(false);
 });
 
 // Browser drag/drop / keyboard shortcuts.
@@ -276,6 +300,32 @@ document.addEventListener('keydown',e=>{
 });
 $('alphaTexInput').value=SAMPLE;
 api.tex(SAMPLE);
+openFromLink();
+
+// A link like ?open=l/abc/song.noteclaw opens that score from this site, and the video a project file
+// names (stored next to it) comes along, so one tap in a note-taking app opens both, also on a phone.
+async function openFromLink() {
+  const wanted = new URLSearchParams(location.search).get('open');
+  if (!wanted) return;
+  const fetchFile = async (url, type = '') => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`找不到 ${decodeURIComponent(url.pathname.split('/').pop())}`);
+    return new File([await res.blob()], decodeURIComponent(url.pathname.split('/').pop()), { type: type || res.headers.get('content-type') || '' });
+  };
+  try {
+    const url = new URL(wanted, location.href);
+    if (url.origin !== location.origin) throw new Error('只能開啟這個網站上的譜');
+    setStatus('正在載入譜…');
+    const file = await fetchFile(url);
+    await openFile(file);
+    const media = /\.(noteclaw|gstudio)$/i.test(file.name) ? projectMedia(await file.text()) : null;
+    if (!media) return;
+    setStatus('正在載入影片…');
+    const clip = await fetchFile(new URL(media, url), /\.mp4$/i.test(media) ? 'video/mp4' : '');
+    video.attach(clip);
+    setStatus('已載入譜和影片');
+  } catch (err) { console.error(err); setStatus('連結開啟失敗', true); showToast(err.message || '連結開啟失敗'); }
+}
 
 // Debug handle, development server only.
 if (import.meta.env.DEV) window.__gs = { api, alphaTab, editor, openFile, video, midiInput };

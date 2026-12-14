@@ -278,7 +278,7 @@ textarea { flex: 1; min-height: 260px; width: 100%; resize: vertical; background
 .string-pitches { display: flex; gap: 4px; }
 .string-pitches select { flex: 1; min-width: 0; padding: 4px 2px; font: 11px var(--mono); text-align: center; text-align-last: center; }
 
-@media (min-width: 901px) { .panel-btn { display: none; } }
+
 
 /* Video / audio playing along with the score. */
 .video-panel { position: fixed; right: 16px; bottom: 76px; z-index: 1100; width: min(340px, 70vw); display: flex; flex-direction: column;
@@ -308,6 +308,57 @@ textarea { flex: 1; min-height: 260px; width: 100%; resize: vertical; background
 .video-status { margin: 0; font-size: 12px; line-height: 1.45; color: var(--dim); }
 .video-panel.tapping { outline: 3px solid var(--accent); outline-offset: 2px; }
 body.has-video #videoBtn { background: var(--accent); color: var(--on-accent); }
+/* Phones: the playback bar must fit the screen (anything wider makes the browser shrink the whole page and the
+   video window ends up off screen), and the video floats small in a corner with its tools behind 放大. */
+@media (max-width: 480px) {
+  .transport .grp:has(#loopABtn), .transport .grp:has(#metronomeBtn), #loopLabel { display: none; }
+  .topbar .tabs, #newBtn, #saveBtn { display: none; }
+  /* Editing tools: one row each that swipes sideways, so the score keeps most of the screen. */
+  .edit-dock { padding: 6px 8px; gap: 6px; }
+  .dock-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dock-row::-webkit-scrollbar { display: none; }
+  .dock-row > * { flex: none; }
+  .dock-row .grp { flex-wrap: nowrap; }
+  .top-actions { margin-left: auto; }
+  .video-panel.big { width: calc(100vw - 16px); }
+}
+/* Info panel and editing toolbar put away (buttons 資訊 / 編輯 in the top bar). */
+body.dock-hidden .edit-dock { display: none; }
+@media (min-width: 901px) {
+  body.inspector-hidden .body { grid-template-columns: minmax(0, 1fr); }
+  body.inspector-hidden .inspector { display: none; }
+}
+.top-actions .btn.on { background: var(--accent); color: var(--on-accent, #fff); }
+
+/* Docked video (see dock() and shape() in video.js): the score area gives up exactly the space the video takes.
+   Upright video: a column on the right. Landscape video: a strip under the score, picture left, tools right.
+   Narrow screens: always a strip above the playback bar. No picture (audio): just the title bar. */
+body.video-docked .video-head { flex: none; height: 40px; box-sizing: border-box; cursor: default; }
+@media (min-width: 761px) {
+  body.video-docked .workspace { margin-right: 356px; }
+  body.video-docked .video-panel { top: 60px; right: 8px; bottom: 66px; width: 340px; overflow-y: auto; }
+  body.video-docked .video-panel video { max-height: 58vh; }
+
+  body.video-docked.video-land .workspace { margin-right: 0; margin-bottom: calc(36vh + 8px); }
+  body.video-docked.video-land .video-panel { top: auto; left: 260px; height: 36vh; width: auto; overflow: hidden;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr); }
+  body.video-docked.video-land .video-head { grid-column: 1 / -1; }
+  body.video-docked.video-land .video-panel video { height: 100%; width: auto; max-width: 58vw; max-height: none; }
+  body.video-docked.video-land .video-tools { overflow-y: auto; }
+  body.video-docked.video-audio .workspace { margin-right: 356px; margin-bottom: 0; }
+}
+@media (min-width: 761px) and (max-width: 900px) { body.video-docked.video-land .video-panel { left: 8px; } }
+@media (min-width: 901px) { body.inspector-hidden.video-docked.video-land .video-panel { left: 8px; } }
+@media (max-width: 760px) {
+  body.video-docked { --vdock: 30vh; }
+  body.video-docked.video-land { --vdock: min(30vh, 56.25vw); }
+  body.video-docked.video-audio { --vdock: 0px; }
+  body.video-docked .workspace { margin-bottom: calc(var(--vdock) + 40px); }
+  body.video-docked .video-panel { left: 0; right: 0; bottom: 58px; width: auto; height: calc(var(--vdock) + 40px); border-radius: 0;
+    border-left: 0; border-right: 0; box-shadow: none; }
+  body.video-docked .video-panel video { flex: 1; min-height: 0; height: var(--vdock); max-height: none; object-fit: contain; }
+  body.video-docked .video-tools { display: none; }
+}
 .vb b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .vb:disabled { opacity: .5; cursor: default; }
 .vb.sep-btn.off { opacity: .6; font-weight: 500; }

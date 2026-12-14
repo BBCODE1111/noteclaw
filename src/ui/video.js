@@ -98,6 +98,15 @@ export function initVideo({ api, editor, $, toast, togglePlay }) {
   const loop = () => { push(); frame = video.paused ? 0 : requestAnimationFrame(loop); };
   video.addEventListener('play', () => { if (!frame) frame = requestAnimationFrame(loop); });
   video.addEventListener('seeked', push);
+  // Where the docked video goes depends on its shape: an upright phone video takes a column beside the score,
+  // a landscape one a strip under it, a recording without picture only its title bar.
+  video.addEventListener('loadedmetadata', () => shape());
+  function shape() {
+    const audio = panel.classList.contains('audio-only') || (!!media && video.readyState > 0 && !video.videoWidth);
+    document.body.classList.toggle('video-audio', !!media && audio);
+    document.body.classList.toggle('video-land', !!media && !audio && video.videoWidth > video.videoHeight);
+    requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+  }
   video.addEventListener('timeupdate', push);
   video.addEventListener('ended', () => { if (api.playerState === alphaTab.synth.PlayerState.Playing) api.pause(); if (tapping) finishTapping(); });
   video.addEventListener('loadedmetadata', () => { renderStatus(); push(); });
@@ -126,6 +135,17 @@ export function initVideo({ api, editor, $, toast, togglePlay }) {
     if (external) connect();
     for (const id of ['metronomeBtn', 'countInBtn']) { const b = $(id); if (b) { b.disabled = external; } }
     document.body.classList.toggle('has-video', external);
+    shape();
+    dock();
+  }
+  // Normally the video sits in space of its own (a column on the right, or a strip above the playback bar on
+  // narrow screens) and the score makes room for it; 放大 floats it over the score, where it can be dragged.
+  function dock() {
+    const docked = !!media && !panel.classList.contains('big');
+    if (docked === document.body.classList.contains('video-docked')) return;
+    document.body.classList.toggle('video-docked', docked);
+    if (docked) for (const k of ['left', 'top', 'right', 'bottom']) panel.style[k] = '';
+    requestAnimationFrame(() => dispatchEvent(new Event('resize')));
   }
 
   function attach(file) {
@@ -388,7 +408,7 @@ export function initVideo({ api, editor, $, toast, togglePlay }) {
   $('videoInput').onchange = e => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; };
   $('videoReplaceBtn').onclick = () => $('videoInput').click();
   $('videoCloseBtn').onclick = () => detach();
-  $('videoSizeBtn').onclick = () => { panel.classList.toggle('big'); $('videoSizeBtn').textContent = panel.classList.contains('big') ? '縮小' : '放大'; };
+  $('videoSizeBtn').onclick = () => { panel.classList.toggle('big'); $('videoSizeBtn').textContent = panel.classList.contains('big') ? '縮小' : '放大'; dock(); };
   video.onclick = () => (tapping ? tap() : togglePlay());
   $('vBackBtn').onclick = () => { video.currentTime = Math.max(0, video.currentTime - 0.05); };
   $('vFwdBtn').onclick = () => { video.currentTime = video.currentTime + 0.05; };
@@ -418,7 +438,7 @@ export function initVideo({ api, editor, $, toast, togglePlay }) {
   }, true);
   // Drag the panel by its title bar.
   $('videoHead').addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button') || !panel.classList.contains('big')) return;
     const r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
     const move = ev => {
       panel.style.left = `${Math.min(innerWidth - 60, Math.max(0, ev.clientX - dx))}px`;
